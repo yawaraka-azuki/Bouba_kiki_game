@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ブーバ・キキゲーム</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50; 
+            --danger-color: #ff5252;  
+            --bg-color: #f9f9f9;
+            --text-color: #333;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .screen {
+            display: none;
+            width: 100%;
+            max-width: 1200px;
+            min-height: 100vh;
+            padding: 20px;
+            box-sizing: border-box;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .screen.active {
+            display: flex;
+        }
+
+        h1, h2 {
+            text-align: center;
+        }
+
+        #start-screen h1 {
+            font-size: 3rem;
+            margin-bottom: 2rem;
+            color: var(--primary-color);
+        }
+        .control-group {
+            margin-bottom: 2rem;
+            font-size: 1.2rem;
+        }
+        select, button {
+            font-size: 1.2rem;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            cursor: pointer;
+        }
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            transition: opacity 0.2s;
+            font-weight: bold;
+        }
+        button:hover {
+            opacity: 0.8;
+        }
+
+        #canvas-container {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            padding-bottom: 80px; 
+        }
+        
+        .drawing-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .word-label {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .canvas-wrapper {
+            width: 100%;
+            aspect-ratio: 1 / 1; 
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            overflow: hidden;
+            touch-action: none;
+            background-color: white;
+        }
+
+        canvas.drawing-board {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .clear-btn {
+            margin-top: 10px;
+            background-color: var(--danger-color);
+            font-size: 1rem;
+            padding: 5px 15px;
+        }
+
+        /* フローティングボタンのラッパー */
+        .done-btn-wrapper {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+        }
+        /* メインの完了ボタン */
+        #btn-done {
+            font-size: 1.5rem;
+            padding: 15px 40px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            position: relative;
+            z-index: 2;
+        }
+        /* リロールボタン（中央配置を崩さずに右にさらに飛び出させる） */
+        #btn-reroll {
+            position: absolute;
+            left: calc(100% + 40px); /* 10pxから40pxに変更し、誤操作を防止 */
+            background-color: #888;
+            font-size: 0.9rem;
+            padding: 8px 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            white-space: nowrap;
+            z-index: 1;
+        }
+
+        @media (orientation: portrait) {
+            #canvas-container {
+                flex-direction: column;
+                align-items: center;
+            }
+            .drawing-item {
+                width: 90%;
+                max-width: 400px;
+            }
+        }
+        @media (orientation: landscape) {
+            #canvas-container {
+                flex-direction: row;
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+            .drawing-item {
+                flex: 1;
+                min-width: 200px;
+                max-width: 250px; 
+            }
+        }
+
+        #output-screen {
+            max-height: 100vh; 
+            padding: 10px;
+            justify-content: flex-start;
+        }
+        #output-screen h2 {
+            margin: 10px 0 5px 0;
+            font-size: 1.5rem;
+        }
+        #output-screen p {
+            margin: 0 0 10px 0;
+            font-size: 0.9rem;
+        }
+
+        #output-canvas-container {
+            flex: 1 1 0; 
+            min-height: 0; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+        #result-image {
+            max-width: 100%;
+            max-height: 100%; 
+            object-fit: contain; 
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .action-buttons {
+            flex: 0 0 auto;
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            max-width: 600px;
+            justify-content: center;
+            flex-wrap: wrap;
+            padding-bottom: 10px;
+        }
+        
+        .action-btn { background-color: var(--primary-color); } 
+        .back-btn { background-color: var(--danger-color); } 
+        .title-btn { background-color: #666; } 
+
+        @media (orientation: portrait) {
+            .action-buttons {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .action-buttons button {
+                width: 100%;
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen" class="screen active">
+        <h1>ブーバ・キキゲーム</h1>
+        <div class="control-group">
+            <label for="word-count">お題の数：</label>
+            <select id="word-count">
+                <option value="2">2個</option>
+                <option value="3">3個</option>
+                <option value="4" selected>4個</option>
+            </select>
+        </div>
+        <button id="btn-start">ゲーム開始</button>
+    </div>
+
+    <div id="drawing-screen" class="screen">
+        <h2>抽象的なイラストを描いてください</h2>
+        <div id="canvas-container">
+        </div>
+        <div class="done-btn-wrapper">
+            <button id="btn-done">描けた！</button>
+            <button id="btn-reroll">リロール</button>
+        </div>
+    </div>
+
+    <div id="output-screen" class="screen">
+        <h2>出題用画像</h2>
+        <p>画像を回答者に見せてください</p>
+        <div id="output-canvas-container">
+            <img id="result-image" alt="出題用画像">
+        </div>
+        <div class="action-buttons">
+            <button id="btn-share-copy" class="action-btn">共有 / コピー</button>
+            <button id="btn-download" class="action-btn">ダウンロード</button>
+            <button id="btn-back-draw" class="back-btn">描画に戻る</button>
+            <button id="btn-restart" class="title-btn">タイトルへ戻る</button>
+        </div>
+    </div>
+
+    <script>
+        const WordGenerator = {
+            katakana: "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",
+            
+            generateSingle() {
+                const length = Math.floor(Math.random() * 5) + 2; 
+                let word = "";
+                for (let i = 0; i < length; i++) {
+                    word += this.katakana[Math.floor(Math.random() * this.katakana.length)];
+                }
+                return word;
+            },
+            
+            generateList(count) {
+                const words = [];
+                for (let i = 0; i < count; i++) {
+                    words.push(this.generateSingle());
+                }
+                return words;
+            }
+        };
+
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function isMobile() {
+            return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        }
+
+        class DrawingCanvas {
+            constructor(container, word) {
+                this.word = word;
+                this.container = container;
+                this.isDrawing = false;
+                this.INTERNAL_SIZE = 500;
+
+                this.initDOM();
+                this.initEvents();
+            }
+
+            initDOM() {
+                const div = document.createElement('div');
+                div.className = 'drawing-item';
+                
+                const label = document.createElement('div');
+                label.className = 'word-label';
+                label.textContent = this.word;
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'canvas-wrapper';
+
+                this.canvas = document.createElement('canvas');
+                this.canvas.className = 'drawing-board';
+                this.canvas.width = this.INTERNAL_SIZE;
+                this.canvas.height = this.INTERNAL_SIZE;
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.ctx.fillStyle = "#ffffff";
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                this.ctx.strokeStyle = "#000000";
+                this.ctx.lineWidth = 10;
+                this.ctx.lineCap = "round";
+                this.ctx.lineJoin = "round";
+
+                const clearBtn = document.createElement('button');
+                clearBtn.className = 'clear-btn';
+                clearBtn.textContent = '全消去';
+                clearBtn.onclick = () => this.clear();
+
+                wrapper.appendChild(this.canvas);
+                div.appendChild(label);
+                div.appendChild(wrapper);
+                div.appendChild(clearBtn);
+                this.container.appendChild(div);
+            }
+
+            getCoordinates(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const scaleX = this.canvas.width / rect.width;
+                const scaleY = this.canvas.height / rect.height;
+                return {
+                    x: (clientX - rect.left) * scaleX,
+                    y: (clientY - rect.top) * scaleY
+                };
+            }
+
+            initEvents() {
+                const startDraw = (e) => {
+                    e.preventDefault();
+                    this.isDrawing = true;
+                    const pos = this.getCoordinates(e);
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(pos.x, pos.y);
+                };
+
+                const draw = (e) => {
+                    if (!this.isDrawing) return;
+                    e.preventDefault();
+                    const pos = this.getCoordinates(e);
+                    this.ctx.lineTo(pos.x, pos.y);
+                    this.ctx.stroke();
+                };
+
+                const stopDraw = (e) => {
+                    if (this.isDrawing) {
+                        this.isDrawing = false;
+                        this.ctx.closePath();
+                    }
+                };
+
+                this.canvas.addEventListener('mousedown', startDraw);
+                this.canvas.addEventListener('mousemove', draw);
+                this.canvas.addEventListener('mouseup', stopDraw);
+                this.canvas.addEventListener('mouseout', stopDraw);
+
+                this.canvas.addEventListener('touchstart', startDraw, { passive: false });
+                this.canvas.addEventListener('touchmove', draw, { passive: false });
+                this.canvas.addEventListener('touchend', stopDraw);
+                this.canvas.addEventListener('touchcancel', stopDraw);
+            }
+
+            clear() {
+                this.ctx.fillStyle = "#ffffff";
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+            }
+        }
+
+        const App = {
+            canvases: [],
+            wordObjects: [],
+            resultBlob: null,
+            
+            isShuffled: false,
+            shuffledWords: [],
+            shuffledCanvases: [],
+
+            init() {
+                this.bindEvents();
+                this.updateShareCopyButton();
+            },
+
+            bindEvents() {
+                document.getElementById('btn-start').addEventListener('click', () => this.startGame());
+                document.getElementById('btn-done').addEventListener('click', () => this.finishDrawing());
+                
+                // リロールボタンのイベント（アラート無し、即時実行）
+                document.getElementById('btn-reroll').addEventListener('click', () => {
+                    this.startGame();
+                    window.scrollTo(0, 0); 
+                });
+
+                document.getElementById('btn-back-draw').addEventListener('click', () => this.showScreen('drawing-screen'));
+                
+                document.getElementById('btn-download').addEventListener('click', () => this.downloadResult());
+                document.getElementById('btn-share-copy').addEventListener('click', () => this.shareOrCopyResult());
+                document.getElementById('btn-restart').addEventListener('click', () => this.showScreen('start-screen'));
+            },
+
+            showScreen(screenId) {
+                document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+                document.getElementById(screenId).classList.add('active');
+            },
+
+            startGame() {
+                const count = parseInt(document.getElementById('word-count').value, 10);
+                const words = WordGenerator.generateList(count);
+                
+                const container = document.getElementById('canvas-container');
+                container.innerHTML = '';
+                this.canvases = [];
+                this.wordObjects = [];
+
+                this.isShuffled = false;
+
+                words.forEach((word, index) => {
+                    this.wordObjects.push({ word, originalIndex: index });
+                    const drawingCanvas = new DrawingCanvas(container, word);
+                    this.canvases.push(drawingCanvas);
+                });
+
+                this.showScreen('drawing-screen');
+            },
+
+            finishDrawing() {
+                this.generateResultImage();
+                this.showScreen('output-screen');
+            },
+
+            generateResultImage() {
+                if (!this.isShuffled) {
+                    this.shuffledWords = shuffleArray(this.wordObjects);
+                    this.shuffledCanvases = shuffleArray(this.canvases);
+                    this.isShuffled = true;
+                }
+
+                const outputCanvas = document.createElement('canvas');
+                const ctx = outputCanvas.getContext('2d');
+                
+                const TITLE_HEIGHT = 100;
+                const PADDING = 40;
+                const ROW_HEIGHT = 220;
+                const IMAGE_SIZE = 200;
+                const FONT_SIZE = 40;
+                const count = this.canvases.length;
+
+                outputCanvas.width = 1000; 
+                outputCanvas.height = TITLE_HEIGHT + (count * ROW_HEIGHT) + (PADDING * 2);
+
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+
+                ctx.fillStyle = "#4CAF50";
+                ctx.font = `bold 50px sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("ブーバ・キキゲーム", outputCanvas.width / 2, TITLE_HEIGHT / 2 + 20);
+
+                ctx.textAlign = "left";
+
+                const numberLabels = ['①', '②', '③', '④', '⑤', '⑥'];
+                const alphabetLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+                for (let i = 0; i < count; i++) {
+                    const yCenter = TITLE_HEIGHT + PADDING + (i * ROW_HEIGHT) + (ROW_HEIGHT / 2);
+                    const textYOffset = 4;
+
+                    ctx.fillStyle = "#333333";
+                    ctx.font = `bold ${FONT_SIZE}px sans-serif`;
+                    const wordObj = this.shuffledWords[i];
+                    ctx.fillText(`${numberLabels[i]} ${wordObj.word}`, 40, yCenter + textYOffset);
+
+                    ctx.beginPath();
+                    ctx.arc(385, yCenter, 8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.arc(620, yCenter, 8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.font = `bold ${FONT_SIZE}px sans-serif`;
+                    ctx.fillText(alphabetLabels[i], 660, yCenter + textYOffset);
+
+                    const sourceCanvas = this.shuffledCanvases[i].canvas;
+                    const imgX = 740; 
+                    const imgY = yCenter - (IMAGE_SIZE / 2);
+                    
+                    ctx.strokeStyle = "#cccccc";
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(imgX, imgY, IMAGE_SIZE, IMAGE_SIZE);
+                    ctx.drawImage(sourceCanvas, imgX, imgY, IMAGE_SIZE, IMAGE_SIZE);
+                }
+
+                const imgElement = document.getElementById('result-image');
+                imgElement.src = outputCanvas.toDataURL('image/png');
+
+                outputCanvas.toBlob((blob) => {
+                    this.resultBlob = blob;
+                }, 'image/png');
+            },
+
+            updateShareCopyButton() {
+                const btn = document.getElementById('btn-share-copy');
+                if (isMobile() && navigator.share) {
+                    btn.textContent = 'SNS等で共有する';
+                } else if (navigator.clipboard && window.ClipboardItem) {
+                    btn.textContent = '画像をコピー (PC用)';
+                } else {
+                    btn.style.display = 'none';
+                }
+            },
+
+            downloadResult() {
+                const imgElement = document.getElementById('result-image');
+                const a = document.createElement('a');
+                a.href = imgElement.src;
+                a.download = `bouba_kiki_game_${new Date().getTime()}.png`;
+                a.click();
+            },
+
+            async shareOrCopyResult() {
+                if (!this.resultBlob) return;
+
+                if (isMobile() && navigator.share) {
+                    const file = new File([this.resultBlob], 'bouba_kiki.png', { type: 'image/png' });
+                    try {
+                        await navigator.share({
+                            title: 'ブーバ・キキゲーム出題！',
+                            text: 'お題とイラストの正しい組み合わせを当ててね！',
+                            files: [file]
+                        });
+                    } catch (err) {
+                        console.log('共有がキャンセルされたか失敗しました', err);
+                    }
+                } else if (navigator.clipboard && window.ClipboardItem) {
+                    try {
+                        const item = new window.ClipboardItem({ 'image/png': this.resultBlob });
+                        await navigator.clipboard.write([item]);
+                        alert('画像をクリップボードにコピーしました！そのままチャット等に貼り付け(Ctrl+V)できます。');
+                    } catch (err) {
+                        alert('コピーに失敗しました。ダウンロードボタンを使用してください。');
+                    }
+                }
+            }
+        };
+
+        window.onload = () => App.init();
+    </script>
+</body>
+</html>
